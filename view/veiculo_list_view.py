@@ -6,7 +6,16 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 # persistencia local
-lista_veiculos = []
+# lista_veiculos = []
+
+#from dao.veiculo_dao import VeiculoDAO
+#veiculo_dao = VeiculoDAO()
+#lista_veiculos = veiculo_dao.listar_todos()
+
+
+from control.veiculo_controller import VeiculoController
+
+
 
 ## Toda aplicação Tkinter só deve possuir uma única janela principal raiz (tk.Tk()). 
 # Se tentar dar tk.Tk() em outra tela, vai abrir outra instância na memória 
@@ -21,7 +30,9 @@ class JanelaListagemVeiculos(tk.Toplevel):
     def __init__(self, master=None):
         super().__init__(master)
         self.title("Veículos Cadastrados")
-        self.geometry("600x400")
+        self.geometry("800x400")
+        
+        self.controller = VeiculoController()
         
         self.criar_widgets()
         self.carregar_dados()
@@ -57,8 +68,11 @@ class JanelaListagemVeiculos(tk.Toplevel):
         btn_novo = tk.Button(frame_botoes, text="Novo", width=10, command=self.abrir_novo)
         btn_novo.pack(side="left", padx=5)
 
-        btn_editar = tk.Button(frame_botoes, text="Ver Informações", width=15, command=self.mostrar_info)
+        btn_editar = tk.Button(frame_botoes, text="Editar", width=15, command=self.abrir_edicao)
         btn_editar.pack(side="left", padx=5)
+        
+        btn_info = tk.Button(frame_botoes, text="Ver Informações", width=15, command=self.mostrar_info)
+        btn_info.pack(side="left", padx=5)
 
         btn_remover = tk.Button(frame_botoes, text="Remover", width=10, command=self.remover_veiculo)
         btn_remover.pack(side="left", padx=5)
@@ -78,6 +92,25 @@ class JanelaListagemVeiculos(tk.Toplevel):
         # Recarrega os dados na tabela após o cadastro ser concluído
         self.carregar_dados()
 
+    def abrir_edicao(self):
+        selecionado = self.tree.selection()
+        if not selecionado:
+            messagebox.showwarning("Aviso", "Selecione um veículo para editar.", parent=self)
+            return
+
+        item = self.tree.item(selecionado[0])
+        placa = item['values'][0]
+        veiculo = self.controller.buscar_por_placa(placa)
+
+        if not veiculo:
+            messagebox.showerror("Erro", "Veículo não encontrado para edição.", parent=self)
+            return
+
+        from view.veiculo_view import JanelaCadastroVeiculo
+        janela_edicao = JanelaCadastroVeiculo(self, veiculo_existente=veiculo)
+        self.wait_window(janela_edicao)
+        self.carregar_dados()
+
     def mostrar_info(self):
         # 1. Verifica qual linha da tabela (Treeview) está selecionada
         selecionado = self.tree.selection()
@@ -93,11 +126,15 @@ class JanelaListagemVeiculos(tk.Toplevel):
         placa = item['values'][0]
             
         # 4. Trazemos a "lista_veiculos" global, onde todos os objetos de modelo estão salvos.
-        global lista_veiculos
+        #global lista_veiculos
+        #lista_veiculos = veiculo_dao.listar_todos()
+        
         
         # 5. Procura na lista o objeto exato do Veículo que tenha a mesma placa da linha clicada
         # O comando "next(...)" retorna o primeiro veículo encontrado que possui essa placa.
-        veiculo = next((v for v in lista_veiculos if v.placa == placa), None)
+        #veiculo = next((v for v in lista_veiculos if v.placa == placa), None)
+        
+        veiculo = self.controller.buscar_por_placa(placa)
             
         # 6. Se o veículo foi encontrado na lista de persistência...
         if veiculo:
@@ -107,7 +144,7 @@ class JanelaListagemVeiculos(tk.Toplevel):
             except AttributeError:
                 # Caso a classe do modelo não tenha o método exibir_dados() por alguma razão,
                 # cria uma string básica com as informações para evitar que o código quebre
-                info = f"Placa: {veiculo.placa}\nCategoria: {veiculo.categoria.name}\nTaxa: R$ {veiculo.taxa_diaria:.2f}"
+                info = f"Placa: {veiculo.placa}\nCategoria: {veiculo.categoria}\nTaxa: R$ {veiculo.taxa_diaria:.2f}"
             
             # 7. Dispara a Caixa de Diálogo do Windows/Mac (Popup) apresentando no centro da tela as informações obtidas
             messagebox.showinfo("Informações do Veículo", info, parent=self)
@@ -133,29 +170,19 @@ class JanelaListagemVeiculos(tk.Toplevel):
         # 4. Verifica se o usuário quer remover o objeto
         resposta = messagebox.askyesno("Confirmar Exclusão", f"Tem certeza que deseja remover o veículo de placa {placa}?", parent=self)
         if resposta:
-            # 5. Trazemos a "lista_veiculos" global, onde todos os objetos de modelo estão salvos.
-            global lista_veiculos
-            
-            # 6. Removemos o elemento da lista global 
-            # 6.1. Opção 1 - refazer a lista com todos os elementos da lista que não possuam a placa selecionada
-            # lista_veiculos = [v for v in lista_veiculos if v.placa != placa]
-            
-            # 6.2. Opção 2: selecionar o objeto veículo selecionado e remover da lista
-            veiculo = next((v for v in lista_veiculos if v.placa == placa), None)
-            lista_veiculos.remove(veiculo)
-            
-            # 7. Recarregar as informações na tabela
-            self.carregar_dados()
-            messagebox.showinfo("Sucesso", f"O veículo {placa} foi removido com sucesso.", parent=self)
+            sucesso, msg = self.controller.remover_veiculo(placa)
+            if sucesso:
+                self.carregar_dados()
+                messagebox.showinfo("Sucesso", msg, parent=self)
+            else:
+                messagebox.showerror("Erro", msg, parent=self)
 
     def carregar_dados(self):
         # 1. Limpa todas as linhas atuais da tabela (Treeview) para não duplicar os itens na hora de recarregar
         for row in self.tree.get_children():
             self.tree.delete(row)
             
-        # 2. Resgata a variável global 'lista_veiculos' que age como nossa persistência em memória
-        global lista_veiculos
-        veiculos = lista_veiculos
+        veiculos = self.controller.listar_veiculos()
         
         # 3. Tratamento de segurança: se a lista por acaso for None (nula), avisa o erro
         if veiculos is None:
@@ -176,6 +203,6 @@ class JanelaListagemVeiculos(tk.Toplevel):
             self.tree.insert("", "end", values=(
                 v.placa, 
                 tipo_nome, 
-                v.categoria.name, 
+                v.categoria, 
                 taxa_formatada
             ))

@@ -65,7 +65,83 @@ class VeiculoDAO(GenericDAO):
         
     
     def remover(self, id_objeto):
-        pass
+        if not self.conexao:
+            return False, "Sem conexão com o BD"
+
+        try:
+            cursor = self.conexao.cursor()
+            query = """DELETE FROM tb_veiculos
+            WHERE vei_placa = %s"""
+            cursor.execute(query, (id_objeto,))
+            if cursor.rowcount == 0:
+                self.conexao.rollback()
+                return False, f"Nenhum veículo encontrado com placa {id_objeto}"
+
+            self.conexao.commit()
+            return True, f"Veículo de placa {id_objeto} removido com sucesso"
+        except Exception as e:
+            print(f"Erro ao remover veículo: {id_objeto}. Erro: {e}")
+            self.conexao.rollback()
+            return False, f"Erro ao remover veículo: {id_objeto}. Erro: {e}"
+        finally:
+            if cursor:
+                cursor.close()
     
-    def atualizar(self, objeto):
-        pass
+    def atualizar(self, placa_original, objeto_veiculo: Veiculo):
+        if not self.conexao:
+            return False, "Sem conexão com o BD"
+
+        try:
+            cursor = self.conexao.cursor()
+            query = """UPDATE tb_veiculos
+            SET vei_placa = %s,
+                vei_categoria = %s,
+                vei_taxa_diaria = %s,
+                vei_estado_atual = %s,
+                vei_tipo = %s
+            WHERE vei_placa = %s"""
+            cursor.execute(query, (
+                objeto_veiculo.placa,
+                objeto_veiculo.categoria.value,
+                objeto_veiculo.taxa_diaria,
+                objeto_veiculo.estado_atual.__class__.__name__,
+                objeto_veiculo.__class__.__name__,
+                placa_original
+            ))
+            if cursor.rowcount == 0:
+                self.conexao.rollback()
+                return False, f"Veículo com placa {placa_original} não encontrado"
+
+            self.conexao.commit()
+            return True, "Veículo atualizado com sucesso"
+        except Exception as e:
+            print(f"Erro ao atualizar veículo: {placa_original}. Erro: {e}")
+            self.conexao.rollback()
+            return False, f"Erro ao atualizar veículo: {placa_original}. Erro: {e}"
+        finally:
+            if cursor:
+                cursor.close()
+    
+    def buscar_por_placa(self, placa: str):
+        if not self.conexao:
+            return []
+        
+        try:
+            cursor = self.conexao.cursor()
+            query = """select vei_tipo, vei_placa, vei_categoria, vei_taxa_diaria
+                    FROM tb_veiculos
+                    WHERE vei_placa = %s"""
+            cursor.execute(query, (placa,))
+            linha = cursor.fetchone()
+            
+            if linha: 
+                return VeiculoFactory.criar_veiculo(linha[0], linha[1], linha[2], linha[3])
+            
+            return None
+            
+        except Exception as e:
+            print(f"Erro ao buscar veículo: {placa}. Erro: {e}")
+        
+        finally:
+            if cursor:
+                cursor.close()
